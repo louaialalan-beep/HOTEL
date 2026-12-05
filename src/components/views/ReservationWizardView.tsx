@@ -39,11 +39,15 @@ import {
 interface ReservationWizardViewProps {
   onReservationCreated: (res: ReservationRecord) => void;
   onCancel: () => void;
+  tenantId?: string;
+  propertyId?: string;
 }
 
 export const ReservationWizardView: React.FC<ReservationWizardViewProps> = ({
   onReservationCreated,
   onCancel,
+  tenantId = 'tenant-nexa-group',
+  propertyId = 'prop-ghr-01',
 }) => {
   const [currentStep, setCurrentStep] = useState<number>(2);
   const [selectedSuiteId, setSelectedSuiteId] = useState<string>('suite-royal-heritage');
@@ -86,6 +90,8 @@ export const ReservationWizardView: React.FC<ReservationWizardViewProps> = ({
   const handleConfirmReservation = () => {
     const newReservation: ReservationRecord = {
       id: `res-${Date.now()}`,
+      tenantId,
+      propertyId,
       code: 'RES-884920',
       guestName: 'سمو الأمير / سعد بن عبد العزيز',
       guestTitle: 'VIP Royal Member',

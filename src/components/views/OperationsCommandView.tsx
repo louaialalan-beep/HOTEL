@@ -637,6 +637,8 @@ export const OperationsCommandView: React.FC<OperationsCommandViewProps> = ({
                 const isSelected = selectedRoom?.id === room.id;
                 const isOutOfService = room.cleaningStatus === 'out_of_service';
                 const isDirty = room.cleaningStatus === 'dirty';
+                const isCleaning = room.cleaningStatus === 'cleaning';
+                const isInspected = room.cleaningStatus === 'inspected';
                 const isOccupied = room.isOccupied;
 
                 return (
@@ -650,6 +652,10 @@ export const OperationsCommandView: React.FC<OperationsCommandViewProps> = ({
                         ? 'bg-[#F7F1E6] border-dashed border-[#D2B887] text-[#6B5229]'
                         : isDirty
                         ? 'bg-[#F6EEEE] border-[#E3D2D3] text-[#5D1E21]'
+                        : isCleaning
+                        ? 'bg-[#F2F4F3] border-[#CDD3D0] text-[#3A4440]'
+                        : isInspected
+                        ? 'bg-[#FBF8F1] border-[#D2B887] text-[#6B5229]'
                         : isOccupied
                         ? 'bg-white border-[rgba(16,34,28,0.12)] text-[#101111] hover:border-[#154230]'
                         : 'bg-[#EAF1EE] border-[#154230]/30 text-[#154230]'
@@ -682,7 +688,11 @@ export const OperationsCommandView: React.FC<OperationsCommandViewProps> = ({
                         {isOutOfService
                           ? 'خارج الخدمة'
                           : isDirty
-                          ? 'تنظيف'
+                          ? 'متسخة'
+                          : isCleaning
+                          ? 'قيد التنظيف'
+                          : isInspected
+                          ? 'قيد التفتيش'
                           : isOccupied
                           ? 'مشغولة'
                           : 'متاحة للبيع'}

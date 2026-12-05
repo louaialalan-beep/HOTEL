@@ -141,6 +141,20 @@ const MODULE_META: Record<
     badgeCount: 12,
     columns: ['الجهاز / الخدمة', 'النوع', 'عنوان IP / المنفذ', 'حالة الاتصال', 'التشفير', 'البروتوكول', 'التشخيص', 'الإجراء'],
   },
+  super_admin_tenants: {
+    title: 'إدارة المستأجرين والاشتراكات السحابية (SaaS Tenants)',
+    subtitle: 'إدارة الفنادق والمنتجعات المشتركة والباقات وتفعيل الملحقات',
+    code: 'UI-SA0',
+    badgeCount: 3,
+    columns: ['الفندق', 'الباقة', 'الغرف', 'الحالة', 'التجديد', 'الملحقات', 'الفرع', 'الإجراء'],
+  },
+  direct_booking: {
+    title: 'محرك الحجز المباشر للنزلاء (Direct Booking Engine)',
+    subtitle: 'بوابة الحجز المباشر للضيوف مع حساب الضرائب وخطط الأسعار',
+    code: 'UI-061',
+    badgeCount: 12,
+    columns: ['الجناح', 'التواريخ', 'خطة السعر', 'الخصم', 'الضرائب', 'الإجمالي', 'الحالة', 'الإجراء'],
+  },
 };
 
 export const GenericModuleView: React.FC<GenericModuleViewProps> = ({

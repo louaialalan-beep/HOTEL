@@ -12,7 +12,9 @@ export type NavModuleId =
   | 'inventory'
   | 'events_banquets'
   | 'reports_analytics'
-  | 'system_config';
+  | 'system_config'
+  | 'super_admin_tenants'
+  | 'direct_booking';
 
 export type TopViewId =
   | 'operations_command'
@@ -28,8 +30,61 @@ export type TopViewId =
   | 'upsell_upgrade'        // UI-007
   | 'group_master'          // UI-015
   | 'guest_directory'       // UI-009
-  | 'cashiering_shift';     // UI-010
+  | 'cashiering_shift'      // UI-010
+  | 'plugin_store'          // UI-PM0
+  | 'housekeeping_matrix'   // UI-021
+  | 'rbac_audit'            // UI-114 & UI-116
+  | 'super_admin_tenants'   // UI-SA0
+  | 'direct_booking';       // UI-061
 
+export type PlanTier = 'starter' | 'professional' | 'enterprise';
+
+export type SubscriptionStatus = 'active' | 'trial' | 'suspended';
+
+export type CurrencyCode = 'SAR' | 'SYP' | 'USD' | 'AED';
+
+export interface TenantContext {
+  tenantId: string;
+  propertyId: string;
+  propertyName: string;
+  propertyNameEn?: string;
+  city?: string;
+  roomsCount?: number;
+  planTier: PlanTier;
+  currency: CurrencyCode;
+  subscriptionStatus?: SubscriptionStatus;
+  renewalDate?: string;
+  monthlyFeeUSD?: number;
+  adminEmail?: string;
+}
+
+export type UserRole =
+  | 'super_admin'
+  | 'hotel_admin'
+  | 'front_desk'
+  | 'housekeeping'
+  | 'accountant';
+
+export type FeatureFlagKey =
+  | 'ai_pricing'
+  | 'channel_manager'
+  | 'smart_key'
+  | 'hr_payroll'
+  | 'events_banquets';
+
+export interface FeatureFlagRecord {
+  key: FeatureFlagKey;
+  nameAr: string;
+  nameEn: string;
+  description: string;
+  category: 'revenue' | 'distribution' | 'iot' | 'operations' | 'events';
+  enabled: boolean;
+  requiredPlanTier: PlanTier;
+  linkedModuleId?: NavModuleId;
+  monthlyPriceUSD: number;
+  version: string;
+  isVipCapability?: boolean;
+}
 
 export type ViewMode = 'table' | 'cards' | 'kanban' | 'tape_chart';
 
@@ -40,7 +95,12 @@ export type ReservationStatus =
   | 'in_house'
   | 'departing_today';
 
-export type RoomCleaningStatus = 'clean' | 'inspected' | 'dirty' | 'out_of_service';
+export type RoomCleaningStatus =
+  | 'clean'
+  | 'inspected'
+  | 'cleaning'
+  | 'dirty'
+  | 'out_of_service';
 
 export type RoomCategory =
   | 'royal_suite'
@@ -50,6 +110,8 @@ export type RoomCategory =
 
 export interface RoomRecord {
   id: string;
+  tenantId: string;
+  propertyId: string;
   roomNumber: string;
   floor: number;
   name: string;
@@ -68,6 +130,8 @@ export interface RoomRecord {
 
 export interface ReservationRecord {
   id: string;
+  tenantId: string;
+  propertyId: string;
   code: string;
   guestName: string;
   guestTitle?: string;
@@ -292,4 +356,129 @@ export interface CashJournalEntry {
   amountSAR: number;
   roomCode?: string;
 }
+
+// Phase 1 Core Models: Housekeeping, Night Audit, and Enterprise Audit Log
+export type HousekeepingTaskType =
+  | 'checkout_clean'
+  | 'stayover_refresh'
+  | 'deep_clean'
+  | 'turndown'
+  | 'vip_inspection';
+
+export type HousekeepingTaskPriority = 'urgent' | 'high' | 'normal' | 'low';
+
+export type HousekeepingTaskStatus = 'pending' | 'in_progress' | 'inspected' | 'completed';
+
+export interface HousekeepingTask {
+  id: string;
+  tenantId: string;
+  propertyId: string;
+  roomId: string;
+  roomNumber: string;
+  floor: number;
+  taskType: HousekeepingTaskType;
+  priority: HousekeepingTaskPriority;
+  status: HousekeepingTaskStatus;
+  assignedTo: string;
+  scheduledAt: string;
+  completedAt?: string;
+  notes?: string;
+  vipProtocol?: boolean;
+}
+
+export interface NightAuditSummary {
+  id: string;
+  tenantId: string;
+  propertyId: string;
+  businessDate: string;
+  status: 'open' | 'in_progress' | 'balanced' | 'closed';
+  totalRoomsSold: number;
+  occupancyRate: number;
+  adrAmount: number;
+  revParAmount: number;
+  roomRevenue: number;
+  fbRevenue: number;
+  otherRevenue: number;
+  totalTax: number;
+  unbalancedFoliosCount: number;
+  noShowsCount: number;
+  closedBy?: string;
+  closedAt?: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  tenantId: string;
+  propertyId: string;
+  timestamp: string;
+  actorName: string;
+  actorRole: UserRole;
+  action: string;
+  entityType: 'reservation' | 'room' | 'folio' | 'feature_flag' | 'night_audit' | 'tenant' | 'rbac' | 'system';
+  entityId: string;
+  summary: string;
+  severity: 'info' | 'warning' | 'critical';
+  ipAddress?: string;
+}
+
+export type RbacPermissionLevel = 'full' | 'read' | 'none';
+
+export type RbacModuleKey =
+  | 'operations_command'
+  | 'housekeeping_matrix'
+  | 'night_audit'
+  | 'folio_management'
+  | 'guest_directory'
+  | 'reservation_wizard'
+  | 'plugin_store'
+  | 'rbac_audit';
+
+export type RbacMatrix = Record<UserRole, Record<RbacModuleKey, RbacPermissionLevel>>;
+
+export interface NightAuditBlocker {
+  id: string;
+  step: 1 | 2 | 3;
+  type: 'unbalanced_folio' | 'no_show' | 'pending_departure' | 'open_shift' | 'tax_sync';
+  title: string;
+  description: string;
+  roomOrRef: string;
+  amountSAR?: number;
+  severity: 'critical' | 'warning';
+  resolved: boolean;
+  resolutionLabel: string;
+  resolvedAt?: string;
+}
+
+// UI-061: Direct Booking Engine
+export type DirectBookingRatePlanId = 'breakfast_included' | 'non_refundable' | 'full_board';
+
+export interface DirectBookingRatePlan {
+  id: DirectBookingRatePlanId;
+  nameAr: string;
+  nameEn: string;
+  boardBasis: ReservationRecord['boardBasis'];
+  priceMultiplier: number;
+  cancellationPolicy: string;
+  highlights: string[];
+  badgeLabel?: string;
+}
+
+export interface DirectBookingQuote {
+  nights: number;
+  nightlyBaseSAR: number;
+  effectiveNightlySAR: number;
+  roomSubtotalSAR: number;
+  discountPercent: number;
+  discountAmountSAR: number;
+  subtotalAfterDiscountSAR: number;
+  lodgingFeeRate: number;
+  lodgingFeeSAR: number;
+  vatRate: number;
+  vatSAR: number;
+  grandTotalSAR: number;
+  promoCodeApplied: string | null;
+}
+
+
+
 

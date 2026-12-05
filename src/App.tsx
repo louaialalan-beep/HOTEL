@@ -1,18 +1,25 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   NavModuleId,
   TopViewId,
   ViewMode,
   FilterState,
   ReservationRecord,
+  RoomCleaningStatus,
   RoomRecord,
 } from './types/pms';
 import {
   INITIAL_KPIS,
   INITIAL_ROOMS,
   INITIAL_RESERVATIONS,
+  PROPERTY_KPIS_MAP,
 } from './data/mockData';
 import { filterReservations } from './utils/pmsCalculations';
+import {
+  TenantAndFlagsProvider,
+  useTenantAndFlags,
+} from './context/TenantAndFlagsContext';
+import { reservationsApi, roomsApi } from './services/api';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { Toolbar } from './components/layout/Toolbar';
@@ -32,9 +39,17 @@ import { UpsellUpgradeView } from './components/views/UpsellUpgradeView';
 import { GroupMasterBlockView } from './components/views/GroupMasterBlockView';
 import { GuestDirectoryArchiveView } from './components/views/GuestDirectoryArchiveView';
 import { CashieringShiftView } from './components/views/CashieringShiftView';
+import { PluginStoreView } from './components/views/PluginStoreView';
+import { HousekeepingMatrixView } from './components/views/HousekeepingMatrixView';
+import { NightAuditView } from './components/views/NightAuditView';
+import { RbacAndAuditView } from './components/views/RbacAndAuditView';
+import { SuperAdminTenantsView } from './components/views/SuperAdminTenantsView';
+import { DirectBookingEngineView } from './components/views/DirectBookingEngineView';
+import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
 
+function NexaPmsShell() {
+  const { activeTenant, isModuleEnabled, canAccessModule } = useTenantAndFlags();
 
-export default function App() {
   // Navigation & View States
   const [activeModule, setActiveModule] = useState<NavModuleId>('overview');
   const [activeTopView, setActiveTopView] = useState<TopViewId>('operations_command');
@@ -53,7 +68,7 @@ export default function App() {
     quickFilter: 'all',
   });
 
-  // Data States
+  // Data States (scoped to activeTenant via unified API layer)
   const [rooms, setRooms] = useState<RoomRecord[]>(INITIAL_ROOMS);
   const [reservations, setReservations] = useState<ReservationRecord[]>(INITIAL_RESERVATIONS);
   const [kpis, setKpis] = useState(INITIAL_KPIS);
@@ -71,8 +86,40 @@ export default function App() {
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+    setTimeout(() => setToastMessage(null), 3200);
   };
+
+  // Reload tenant-scoped rooms, reservations, and KPIs whenever active property changes
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([
+      roomsApi.list({
+        tenantId: activeTenant.tenantId,
+        propertyId: activeTenant.propertyId,
+      }),
+      reservationsApi.list({
+        tenantId: activeTenant.tenantId,
+        propertyId: activeTenant.propertyId,
+      }),
+    ]).then(([roomsRes, reservationsRes]) => {
+      if (!mounted) return;
+      setRooms(roomsRes.data);
+      setReservations(reservationsRes.data);
+      setKpis(PROPERTY_KPIS_MAP[activeTenant.propertyId] || INITIAL_KPIS);
+      setSelectedReservation(null);
+      setSelectedRoom(null);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [activeTenant.tenantId, activeTenant.propertyId]);
+
+  // If an active add-on module gets disabled via Feature Flags, redirect safely to overview
+  useEffect(() => {
+    if (!isModuleEnabled(activeModule)) {
+      setActiveModule('overview');
+    }
+  }, [activeModule, isModuleEnabled]);
 
   // Filter calculations
   const filteredReservations = useMemo(() => {
@@ -109,34 +156,34 @@ export default function App() {
       case 'passport_ocr':
       case 'checkin_now':
         setActiveTopView('express_checkin');
-        showToast(`جاري فتح محطة تسجيل الوصول السريع وقارئ الجوازات (UI-004)...`);
+        showToast('جاري فتح محطة تسجيل الوصول السريع وقارئ الجوازات (UI-004)...');
         break;
       case 'view_folio':
       case 'settle_payments':
         setActiveTopView('folio_management');
-        showToast(`جاري فتح محفظة تقسيم الفواتير والاعتماد المؤسسي (UI-005)...`);
+        showToast('جاري فتح محفظة تقسيم الفواتير والاعتماد المؤسسي (UI-005)...');
         break;
       case 'settle_checkout':
       case 'checkout_now':
         setActiveTopView('express_departure');
-        showToast(`جاري فتح محطة المغادرة السريعة وتسوية الـ IoT (UI-006)...`);
+        showToast('جاري فتح محطة المغادرة السريعة وتسوية الـ IoT (UI-006)...');
         break;
       case 'upgrade_room':
         setActiveTopView('upsell_upgrade');
-        showToast(`جاري فتح محطة ترقية الأجنحة والخدمات الإضافية (UI-007)...`);
+        showToast('جاري فتح محطة ترقية الأجنحة والخدمات الإضافية (UI-007)...');
         break;
       case 'group_master':
         setActiveTopView('group_master');
-        showToast(`جاري فتح محطة تخصيص حزم الوفود والمجموعات (UI-015)...`);
+        showToast('جاري فتح محطة تخصيص حزم الوفود والمجموعات (UI-015)...');
         break;
       case 'guest_crm':
         setActiveTopView('guest_directory');
-        showToast(`جاري فتح سجل وأرشيف النزلاء 360° (UI-009)...`);
+        showToast('جاري فتح سجل وأرشيف النزلاء 360° (UI-009)...');
         break;
       case 'cashiering':
       case 'close_shift':
         setActiveTopView('cashiering_shift');
-        showToast(`جاري فتح محطة حركة الصندوق وإغلاق الوردية Z-Report (UI-010)...`);
+        showToast('جاري فتح محطة حركة الصندوق وإغلاق الوردية Z-Report (UI-010)...');
         break;
       case 'call_guest':
         showToast(`جاري الاتصال بهاتف النزيل ${guestName || ''}...`);
@@ -145,21 +192,20 @@ export default function App() {
         showToast(`تم إرسال نداء صوتي فوري عبر مكبرات الردهة للنزيل ${guestName || ''}.`);
         break;
       case 'staff_alert':
-        showToast(`تم إرسال تنبيه مباشر إلى أجهزة الطاقم الميداني.`);
+        showToast('تم إرسال تنبيه مباشر إلى أجهزة الطاقم الميداني.');
         break;
       case 'request_car':
         showToast(`تم طلب سيارة الرولز رويس الفاخرة للنزيل ${guestName || ''}.`);
         break;
       case 'encode_card':
       case 'send_mobile_key':
-        showToast(`تمت برمجة المفتاح الذكي وإرسال المفتاح الرقمي لهاتف النزيل.`);
+        showToast('تمت برمجة المفتاح الذكي وإرسال المفتاح الرقمي لهاتف النزيل.');
         break;
       default:
         showToast(`تم تنفيذ الإجراء: ${actionKey} بنجاح.`);
         break;
     }
   };
-
 
   const handleSelectReservation = (res: ReservationRecord) => {
     setSelectedReservation(res);
@@ -173,15 +219,59 @@ export default function App() {
     setSelectedReservation(matchedRes);
   };
 
-  const handleReservationCreated = (newRes: ReservationRecord) => {
-    setReservations((prev) => [newRes, ...prev]);
+  const handleReservationCreated = async (newRes: ReservationRecord) => {
+    const scopedRes: ReservationRecord = {
+      ...newRes,
+      tenantId: activeTenant.tenantId,
+      propertyId: activeTenant.propertyId,
+    };
+    const response = await reservationsApi.create(scopedRes);
+    setReservations((prev) => [response.data, ...prev]);
     setActiveTopView('operations_command');
-    handleSelectReservation(newRes);
-    showToast(`تم تأكيد الحجز الجديد #${newRes.code} بنجاح.`);
+    handleSelectReservation(response.data);
+    showToast(`تم تأكيد الحجز الجديد #${response.data.code} بنجاح.`);
+  };
+
+  const handleDirectBookingSubmit = async (
+    newRes: ReservationRecord
+  ): Promise<ReservationRecord> => {
+    const scopedRes: ReservationRecord = {
+      ...newRes,
+      tenantId: activeTenant.tenantId,
+      propertyId: activeTenant.propertyId,
+    };
+    const response = await reservationsApi.create(scopedRes);
+    setReservations((prev) => [response.data, ...prev]);
+    return response.data;
+  };
+
+  const handleRoomStatusUpdated = (roomId: string, status: RoomCleaningStatus) => {
+    setRooms((prev) =>
+      prev.map((room) => (room.id === roomId ? { ...room, cleaningStatus: status } : room))
+    );
+    setSelectedRoom((prev) =>
+      prev && prev.id === roomId ? { ...prev, cleaningStatus: status } : prev
+    );
+  };
+
+  const handleRefreshData = async () => {
+    const [roomsRes, reservationsRes] = await Promise.all([
+      roomsApi.list({
+        tenantId: activeTenant.tenantId,
+        propertyId: activeTenant.propertyId,
+      }),
+      reservationsApi.list({
+        tenantId: activeTenant.tenantId,
+        propertyId: activeTenant.propertyId,
+      }),
+    ]);
+    setRooms(roomsRes.data);
+    setReservations(reservationsRes.data);
+    showToast(`تم تحديث بيانات ${activeTenant.propertyName} عبر بوابة /api/v1.`);
   };
 
   // Keyboard shortcut for search (⌘K or Ctrl+K) and Escape
-  React.useEffect(() => {
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
@@ -202,11 +292,93 @@ export default function App() {
 
   // Determine current active view based on activeTopView or activeModule
   const renderMainContent = () => {
+    if (activeTopView === 'super_admin_tenants') {
+      return (
+        <SuperAdminTenantsView
+          onBackToCommand={() => {
+            setActiveModule('overview');
+            setActiveTopView('operations_command');
+          }}
+          onNotify={showToast}
+        />
+      );
+    }
+
+    if (activeTopView === 'direct_booking') {
+      return (
+        <DirectBookingEngineView
+          rooms={rooms}
+          onDirectBookingSubmit={handleDirectBookingSubmit}
+          onOpenOperationsCommand={() => {
+            setActiveModule('overview');
+            setViewMode('kanban');
+            setActiveTopView('operations_command');
+          }}
+          onOpenTapeChart={() => {
+            setActiveModule('overview');
+            setViewMode('tape_chart');
+            setActiveTopView('tape_chart');
+          }}
+          onNotify={showToast}
+        />
+      );
+    }
+
+    if (activeTopView === 'housekeeping_matrix') {
+      return (
+        <HousekeepingMatrixView
+          rooms={rooms}
+          onRoomStatusUpdated={handleRoomStatusUpdated}
+          onBackToCommand={() => {
+            setActiveModule('overview');
+            setActiveTopView('operations_command');
+          }}
+          onNotify={showToast}
+        />
+      );
+    }
+
+    if (activeTopView === 'night_audit') {
+      return (
+        <NightAuditView
+          onBackToCommand={() => {
+            setActiveModule('overview');
+            setActiveTopView('operations_command');
+          }}
+          onNotify={showToast}
+        />
+      );
+    }
+
+    if (activeTopView === 'rbac_audit') {
+      return (
+        <RbacAndAuditView
+          onBackToCommand={() => {
+            setActiveModule('overview');
+            setActiveTopView('operations_command');
+          }}
+          onNotify={showToast}
+        />
+      );
+    }
+
+    if (activeTopView === 'plugin_store') {
+      return (
+        <PluginStoreView
+          onBackToCommand={() => {
+            setActiveModule('overview');
+            setActiveTopView('operations_command');
+          }}
+          onNotify={showToast}
+        />
+      );
+    }
+
     if (activeTopView === 'express_checkin') {
       return (
         <ExpressCheckInView
           onBackToCommand={() => setActiveTopView('operations_command')}
-          onCompleteCheckIn={(resId) => {
+          onCompleteCheckIn={() => {
             showToast('تم إتمام تسجيل الوصول السريع بنجاح وإصدار بطاقات الدخول.');
             setActiveTopView('operations_command');
           }}
@@ -215,6 +387,19 @@ export default function App() {
     }
 
     if (activeTopView === 'folio_management') {
+      if (!canAccessModule('folio_management')) {
+        return (
+          <AccessDeniedGuard
+            screenCode="UI-005"
+            screenTitle="محفظة وتقسيم الفواتير"
+            requiredRolesHint="مدير المنصة، مدير الفندق، المكتب الأمامي، المحاسب المالي"
+            onBackToCommand={() => {
+              setActiveModule('overview');
+              setActiveTopView('operations_command');
+            }}
+          />
+        );
+      }
       return (
         <FolioManagementView
           onBackToCommand={() => setActiveTopView('operations_command')}
@@ -227,7 +412,7 @@ export default function App() {
       return (
         <ExpressDepartureView
           onBackToCommand={() => setActiveTopView('operations_command')}
-          onDepartureComplete={(resId) => {
+          onDepartureComplete={() => {
             showToast('تم إتمام مغادرة النزيل وتسوية الحسابات بالكامل.');
             setActiveTopView('operations_command');
           }}
@@ -239,7 +424,7 @@ export default function App() {
       return (
         <UpsellUpgradeView
           onBackToCommand={() => setActiveTopView('operations_command')}
-          onApplyUpgrade={(data) => {
+          onApplyUpgrade={() => {
             showToast('تم تطبيق ترقية الجناح وإضافة العمولة لرصيد الموظف.');
             setActiveTopView('operations_command');
           }}
@@ -260,6 +445,19 @@ export default function App() {
     }
 
     if (activeTopView === 'guest_directory') {
+      if (!canAccessModule('guest_directory')) {
+        return (
+          <AccessDeniedGuard
+            screenCode="UI-009"
+            screenTitle="أرشيف وسجل النزلاء 360°"
+            requiredRolesHint="مدير المنصة، مدير الفندق، المكتب الأمامي، المحاسب (عرض)"
+            onBackToCommand={() => {
+              setActiveModule('overview');
+              setActiveTopView('operations_command');
+            }}
+          />
+        );
+      }
       return (
         <GuestDirectoryArchiveView
           onBackToCommand={() => setActiveTopView('operations_command')}
@@ -281,8 +479,23 @@ export default function App() {
     }
 
     if (activeTopView === 'reservation_wizard') {
+      if (!canAccessModule('reservation_wizard')) {
+        return (
+          <AccessDeniedGuard
+            screenCode="UI-003"
+            screenTitle="محرك إنشاء الحجوزات"
+            requiredRolesHint="مدير المنصة، مدير الفندق، المكتب الأمامي"
+            onBackToCommand={() => {
+              setActiveModule('overview');
+              setActiveTopView('operations_command');
+            }}
+          />
+        );
+      }
       return (
         <ReservationWizardView
+          tenantId={activeTenant.tenantId}
+          propertyId={activeTenant.propertyId}
           onReservationCreated={handleReservationCreated}
           onCancel={() => setActiveTopView('operations_command')}
         />
@@ -298,7 +511,6 @@ export default function App() {
           areAmountsHidden={areAmountsHidden}
           onOpenGroupMaster={() => setActiveTopView('group_master')}
         />
-
       );
     }
 
@@ -341,21 +553,33 @@ export default function App() {
       {/* 1) Sidebar: Far right, fixed full-height, width 232px, background #10221C */}
       <Sidebar
         activeModule={activeModule}
+        isPluginStoreActive={activeTopView === 'plugin_store'}
         onSelectModule={(mod) => {
           setActiveModule(mod);
           if (mod === 'overview') {
             setActiveTopView('operations_command');
           } else if (mod === 'checkin_queue') {
             setActiveTopView('express_checkin');
+          } else if (mod === 'housekeeping') {
+            setActiveTopView('housekeeping_matrix');
           } else if (mod === 'crm_guests') {
             setActiveTopView('guest_directory');
           } else if (mod === 'finance_audit') {
-            setActiveTopView('cashiering_shift');
+            setActiveTopView('night_audit');
           } else if (mod === 'reservations') {
             setActiveTopView('group_master');
+          } else if (mod === 'system_config') {
+            setActiveTopView('rbac_audit');
+          } else if (mod === 'super_admin_tenants') {
+            setActiveTopView('super_admin_tenants');
+          } else if (mod === 'direct_booking') {
+            setActiveTopView('direct_booking');
           } else {
             setActiveTopView('operations_command');
           }
+        }}
+        onOpenPluginStore={() => {
+          setActiveTopView('plugin_store');
         }}
         onOpenQuickDispatch={() => setIsQuickDispatchOpen(true)}
       />
@@ -370,18 +594,27 @@ export default function App() {
             if (viewId === 'tape_chart') {
               setViewMode('tape_chart');
             } else if (viewId === 'operations_command') {
+              setActiveModule('overview');
               setViewMode('kanban');
             } else if (viewId === 'vip_protocol') {
               setActiveTopView('upsell_upgrade');
+            } else if (viewId === 'housekeeping_matrix') {
+              setActiveModule('housekeeping');
             } else if (viewId === 'night_audit') {
-              setActiveTopView('cashiering_shift');
+              setActiveModule('finance_audit');
+            } else if (viewId === 'rbac_audit') {
+              setActiveModule('system_config');
+            } else if (viewId === 'super_admin_tenants') {
+              setActiveModule('super_admin_tenants');
+            } else if (viewId === 'direct_booking') {
+              setActiveModule('direct_booking');
             }
           }}
-
           searchQuery={filters.searchQuery}
           onSearchChange={(q) => setFilters((prev) => ({ ...prev, searchQuery: q }))}
           onOpenEmergencyManifest={() => setIsEmergencyManifestOpen(true)}
-          onRefreshData={() => showToast('تم تحديث البيانات اللحظية ومزامنة أقفال Salto.')}
+          onRefreshData={handleRefreshData}
+          onNotify={showToast}
         />
 
         {/* Toolbar: Directly under header, full width of content column, 52px */}
@@ -467,18 +700,26 @@ export default function App() {
         isOpen={isQuickDispatchOpen}
         onClose={() => setIsQuickDispatchOpen(false)}
         rooms={rooms}
-        onDispatchTask={(taskType, roomNum, notes) => {
+        onDispatchTask={(taskType, roomNum) => {
           showToast(`تم إرسال توجيه عاجل (${taskType}) للجناح ${roomNum} بنجاح.`);
         }}
       />
 
       {/* Transient Toast Notifications */}
       {toastMessage && (
-        <div className="fixed bottom-10 left-10 z-50 px-4 py-2.5 rounded-[12px] bg-[#101111] text-white text-xs font-semibold shadow-lg border border-[rgba(255,255,255,0.15)] flex items-center gap-2 animate-in slide-in-from-bottom-2 duration-150">
-          <span className="w-2 h-2 rounded-full bg-[#154230] animate-pulse"></span>
+        <div className="fixed bottom-10 left-10 z-50 px-4 py-2.5 rounded-[12px] bg-[#101111] text-white text-xs font-semibold shadow-lg border border-[rgba(255,255,255,0.15)] flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-[#154230]" />
           <span>{toastMessage}</span>
         </div>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <TenantAndFlagsProvider>
+      <NexaPmsShell />
+    </TenantAndFlagsProvider>
   );
 }

@@ -15,8 +15,9 @@ import {
   Sparkles,
   Crown,
 } from 'lucide-react';
-import { ReservationRecord, RoomRecord } from '../../types/pms';
+import { ReservationRecord } from '../../types/pms';
 import { formatSAR, formatUSD } from '../../utils/pmsCalculations';
+import { useTenantAndFlags } from '../../context/TenantAndFlagsContext';
 
 interface TapeChartTimelineViewProps {
   reservations: ReservationRecord[];
@@ -33,6 +34,7 @@ export const TapeChartTimelineView: React.FC<TapeChartTimelineViewProps> = ({
   areAmountsHidden,
   onOpenGroupMaster,
 }) => {
+  const { activeTenant } = useTenantAndFlags();
   const [selectedRange, setSelectedRange] = useState<'day' | '2weeks' | 'month'>('2weeks');
   const [selectedFloor, setSelectedFloor] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -46,6 +48,10 @@ export const TapeChartTimelineView: React.FC<TapeChartTimelineViewProps> = ({
     { date: '19 مايو', dayName: 'الاثنين', price: 1400, isPeak: false, isToday: false },
     { date: '20 مايو', dayName: 'الثلاثاء', price: 1400, isPeak: false, isToday: false },
   ];
+
+  const liveDirectBookings = reservations.filter(
+    (r) => r.code.startsWith('DIR-') || r.id.startsWith('res-dir-')
+  );
 
   return (
     <div className="flex-1 overflow-y-auto p-5 space-y-4 select-none">
@@ -197,7 +203,7 @@ export const TapeChartTimelineView: React.FC<TapeChartTimelineViewProps> = ({
               <span className="text-xs font-bold text-[#101111]">فئات وغرف الفندق</span>
             </div>
             <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#EAF1EE] text-[#154230] font-semibold">
-              24 نشطة
+              {24 + liveDirectBookings.length} نشطة
             </span>
           </div>
 
@@ -224,6 +230,72 @@ export const TapeChartTimelineView: React.FC<TapeChartTimelineViewProps> = ({
             ))}
           </div>
         </div>
+
+        {/* Live Direct Bookings Synced Immediately from UI-061 */}
+        {liveDirectBookings.length > 0 && (
+          <div data-testid="tape-chart-direct-bookings">
+            <div className="px-4 py-2 bg-[#EAF1EE] border-y border-[#154230]/20 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2 font-bold text-[#154230]">
+                <Sparkles className="w-4 h-4 text-[#A6824A]" />
+                <span>الحجوزات المباشرة الواردة لحظياً (Direct Booking Engine UI-061)</span>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-[#154230] text-white font-bold font-mono">
+                {liveDirectBookings.length} حجز مباشر
+              </span>
+            </div>
+
+            {liveDirectBookings.map((booking) => {
+              const spanCols = Math.min(6, Math.max(1, booking.nightsCount));
+              return (
+                <div
+                  key={booking.id}
+                  data-testid={`tape-direct-row-${booking.code}`}
+                  className="grid grid-cols-12 border-b border-[rgba(16,34,28,0.06)] hover:bg-[#F2F4F3]/40 min-h-[56px] items-center"
+                >
+                  <div className="col-span-3 px-3 py-2 border-s border-[rgba(16,34,28,0.06)] flex items-center justify-between">
+                    <div>
+                      <div className="text-[13.5px] font-bold text-[#101111]">
+                        {booking.suiteType}
+                      </div>
+                      <div className="text-[11px] text-[#6A7470] flex items-center gap-1.5">
+                        <span className="font-mono font-semibold text-[#154230]">
+                          RM {booking.roomNumber}
+                        </span>
+                        <span>·</span>
+                        <span>طابق {booking.floor}</span>
+                      </div>
+                    </div>
+                    <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded bg-[#F7F1E6] text-[#6B5229] border border-[#D2B887]">
+                      UI-061
+                    </span>
+                  </div>
+
+                  <div className="col-span-9 grid grid-cols-6 p-1.5 relative">
+                    <button
+                      type="button"
+                      onClick={() => onSelectReservation(booking)}
+                      style={{ gridColumn: `span ${spanCols} / span ${spanCols}` }}
+                      className="h-10 px-3 rounded-[10px] bg-[#154230] hover:bg-[#1B5640] text-white flex items-center justify-between gap-2 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-1.5 py-0.5 rounded bg-[#A6824A] text-white font-mono text-[10px] shrink-0">
+                          {booking.code}
+                        </span>
+                        <span className="truncate font-bold">{booking.guestName}</span>
+                        <span className="text-[11px] text-[#DCE8E2] hidden sm:inline shrink-0">
+                          ({booking.boardBasis})
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] text-[#F7F1E6] shrink-0">
+                        {areAmountsHidden ? '••••' : formatSAR(booking.totalAmountSAR)}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Section 1: ROYAL SUITES — أجنحة البنتهاوس الملكية */}
         <div>
@@ -262,6 +334,8 @@ export const TapeChartTimelineView: React.FC<TapeChartTimelineViewProps> = ({
                 onClick={() =>
                   onSelectReservation({
                     id: 'res-9841',
+                    tenantId: activeTenant.tenantId,
+                    propertyId: activeTenant.propertyId,
                     code: 'RES-9841#',
                     guestName: 'ص.س الأمير فيصل آل سعود',
                     guestTier: 'VIP Tier 1',
@@ -327,6 +401,8 @@ export const TapeChartTimelineView: React.FC<TapeChartTimelineViewProps> = ({
                 onClick={() =>
                   onSelectReservation({
                     id: 'grp-4029',
+                    tenantId: activeTenant.tenantId,
+                    propertyId: activeTenant.propertyId,
                     code: 'GRP-4029#',
                     guestName: 'وفد PIF للاستثمار السنوي',
                     guestTier: 'Corporate Master',
@@ -412,6 +488,8 @@ export const TapeChartTimelineView: React.FC<TapeChartTimelineViewProps> = ({
                 onClick={() =>
                   onSelectReservation({
                     id: 'res-9820',
+                    tenantId: activeTenant.tenantId,
+                    propertyId: activeTenant.propertyId,
                     code: 'RES-9820#',
                     guestName: 'ماركوس فاندربيلت (مغادرة اليوم)',
                     roomNumber: '401',
@@ -472,6 +550,8 @@ export const TapeChartTimelineView: React.FC<TapeChartTimelineViewProps> = ({
                 onClick={() =>
                   onSelectReservation({
                     id: 'res-9877',
+                    tenantId: activeTenant.tenantId,
+                    propertyId: activeTenant.propertyId,
                     code: 'RES-9877#',
                     guestName: 'الشيخ منصور القحطاني (قادم)',
                     guestTier: 'VIP Tier 1',
@@ -540,6 +620,8 @@ export const TapeChartTimelineView: React.FC<TapeChartTimelineViewProps> = ({
                 onClick={() =>
                   onSelectReservation({
                     id: 'res-9801',
+                    tenantId: activeTenant.tenantId,
+                    propertyId: activeTenant.propertyId,
                     code: 'RES-9801#',
                     guestName: 'م. طارق بن زياد',
                     guestTier: 'Standard',
@@ -637,6 +719,8 @@ export const TapeChartTimelineView: React.FC<TapeChartTimelineViewProps> = ({
                 onClick={() =>
                   onSelectReservation({
                     id: 'res-9930',
+                    tenantId: activeTenant.tenantId,
+                    propertyId: activeTenant.propertyId,
                     code: 'RES-9930#',
                     guestName: 'البارون فريدريك فون شتاين',
                     guestTier: 'VIP Gold',

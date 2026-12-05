@@ -69,6 +69,8 @@ test('filterReservations correctly filters by search query and VIP tier', () => 
   const dummyList: ReservationRecord[] = [
     {
       id: '1',
+      tenantId: 'tenant-nexa-group',
+      propertyId: 'prop-ghr-01',
       code: 'RES-101',
       guestName: 'سعد بن عبد العزيز',
       guestTier: 'VIP Royal',
@@ -90,6 +92,8 @@ test('filterReservations correctly filters by search query and VIP tier', () => 
     },
     {
       id: '2',
+      tenantId: 'tenant-nexa-group',
+      propertyId: 'prop-ghr-01',
       code: 'RES-102',
       guestName: 'محمد الشهري',
       guestTier: 'Standard',
